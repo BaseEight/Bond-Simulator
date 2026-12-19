@@ -147,22 +147,27 @@ if (FINRA_ID && FINRA_SECRET) {
     const { access_token: token } = await tokenRes.json();
     if (!token) throw new Error('no access_token in the response');
 
-    const auth = { Authorization: `Bearer ${token}` };
-    const metaRes = await fetch('https://api.finra.org/metadata/group/fixedIncomeMarket', { headers: auth });
+    const auth = { Authorization: `Bearer ${token}`, Accept: 'application/json' };
+
+    // Documented discovery endpoint: GET /datasets?group=... returns dataset
+    // details, so the names need not be guessed.
+    const metaRes = await fetch('https://api.finra.org/datasets?group=fixedincomemarket', { headers: auth });
     if (metaRes.ok) {
       const meta = await metaRes.json();
       const names = (Array.isArray(meta) ? meta : meta.datasets || [])
-        .map((d) => d.name || d.datasetName).filter(Boolean);
-      log(`     datasets available: ${names.length ? names.join(', ') : '(none listed — inspect the raw response)'}`);
+        .map((d) => d.datasetName || d.name).filter(Boolean);
+      log(`     datasets in fixedincomemarket: ${names.length ? names.join(', ') : '(none listed)'}`);
     } else {
-      log(`     metadata HTTP ${metaRes.status} — set FINRA_DATASET from developer.finra.org/docs`);
+      log(`     /datasets HTTP ${metaRes.status}`);
     }
 
     const dataset = process.env.FINRA_DATASET;
     if (!dataset) return 'token ok; set FINRA_DATASET to pull a dataset';
 
-    const res = await fetch(`https://api.finra.org/data/group/fixedIncomeMarket/name/${dataset}`,
-      { headers: { ...auth, Accept: 'application/json' } });
+    // Accept defaults to text/plain, so JSON must be asked for. limit defaults to 1000.
+    const res = await fetch(
+      `https://api.finra.org/data/group/fixedincomemarket/name/${dataset}?limit=${process.env.FINRA_LIMIT || 1000}`,
+      { headers: auth });
     if (!res.ok) throw new Error(`${dataset} HTTP ${res.status}`);
     const rows = await res.json();
     await writeFile(new URL('finra.json', OUT), JSON.stringify(

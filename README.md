@@ -60,14 +60,31 @@ professional use, subject to four conditions:
 3. End Users may not redistribute it further (§2.3(c));
 4. you must take commercially reasonable efforts to enforce that (§2.3(d)).
 
-To enable it, register for Public/Firm/Organization Query API credentials at
-developer.finra.org and add `FINRA_CLIENT_ID` and `FINRA_CLIENT_SECRET` as
-repository secrets. The build step skips cleanly without them.
+**Getting credentials (free).** Individual users can provision Public and
+Mock credentials only, both $0/month — Firm and Organization credentials are
+$1,650/month and are not needed here.
 
-The dataset names under the `fixedIncomeMarket` group are not published
-anywhere I could read, so the first authenticated run **lists what is
-available** rather than guessing. Read the names out of the Actions log, then
-set a `FINRA_DATASET` repository variable to pull one.
+1. At developer.finra.org, use the Console button on the FINRA Gateway login
+   page to create an **Individual API User Account**.
+2. Create a credential of type **Public**, accepting the Terms of Service.
+3. FINRA emails an activation link, valid 24 hours. Open it, enter the
+   **Client ID** as the User ID — not your Gateway user ID — and set a
+   password. **That password is the client secret.**
+4. Add `FINRA_CLIENT_ID` and `FINRA_CLIENT_SECRET` as repository secrets. The
+   build step skips cleanly without them.
+
+A **Mock** credential works against mock datasets (dataset name + `MOCK`) and
+is a safe way to prove the token exchange before using real data.
+
+Auth is OAuth client credentials: `POST` to
+`https://ews.fip.finra.org/fip/rest/ews/oauth2/access_token?grant_type=client_credentials`
+with `Authorization: Basic base64("clientid:clientsecret")`, then
+`Authorization: Bearer <token>` against `https://api.finra.org`. `Accept`
+defaults to `text/plain`, so JSON must be requested explicitly.
+
+The first authenticated run calls `GET /datasets?group=fixedincomemarket` and
+logs the dataset names. Read them from the Actions log, then set a
+`FINRA_DATASET` repository variable.
 
 Note that §8 says the separate TRACE data licensing programme is not displaced
 by these terms, and condition 4 deserves thought for a public site: a terms-of-use
