@@ -469,21 +469,21 @@ function simulate(bonds, series, horizon) {
   const price = (b, t) => {
     if (t >= b.maturity) return 0;
     if (b.type === 'tips') {
-      const ry = (real(t) + b.spread) / 100;
+      const ry = real(t) / 100;
       const realPar = b.faceValue * b.indexRatio;
       let pv = 0;
       for (let k = t + 1; k <= b.maturity; k++)
         pv += (realPar * (b.coupon / 100) + (k === b.maturity ? realPar : 0)) / Math.pow(1 + ry, k - t);
       return pv * cpiAt(t);
     }
-    const y = (nominal(t) + b.spread) / 100;
+    const y = nominal(t) / 100;
     let pv = 0;
     for (let k = t + 1; k <= b.maturity; k++) pv += cashFlow(b, k) / Math.pow(1 + y, k - t);
     return pv;
   };
 
   const pricePaths = bonds.map((b) => years.map((t) => price(b, t)));
-  const yieldPaths = bonds.map((b) => years.map((t) => (b.type === 'tips' ? real(t) : nominal(t)) + b.spread));
+  const yieldPaths = bonds.map((b) => years.map((t) => (b.type === 'tips' ? real(t) : nominal(t))));
 
   let cash = 0;
   const cashPath = [0];
@@ -665,7 +665,7 @@ export default function BondSimulator() {
 
   const addBond = () => setBonds((p) => [...p, {
     id: Date.now(), type: 'nominal', cusip: '', name: `Bond ${p.length + 1}`,
-    faceValue: 1000, coupon: 5, maturity: 5, spread: 1, strip: 'none', pricePaid: null, priceSource: null,
+    faceValue: 1000, coupon: 5, maturity: 5, strip: 'none', pricePaid: null, priceSource: null,
     refCpiDated: null, indexRatioOverride: null, datedDate: '', refCpiStatus: 'idle', refCpiNote: '', source: 'manual', note: '', facts: null, status: 'idle',
   }]);
   const removeBond = (id) => setBonds((p) => p.filter((b) => b.id !== id));
@@ -682,7 +682,7 @@ export default function BondSimulator() {
     name: (f.isTips ? `US Treasury TIPS ${f.maturityDate || ''}` : `US Treasury ${f.securityTerm || f.securityType} ${f.maturityDate || ''}`).trim(),
     coupon: f.coupon ?? undefined,
     maturity: f.maturityDate ? yearsUntil(f.maturityDate) : undefined,
-    spread: 0, refCpiDated: f.refCpiDated, datedDate: f.datedDate || '', source: src, status: 'done', note: '', facts: f,
+    refCpiDated: f.refCpiDated, datedDate: f.datedDate || '', source: src, status: 'done', note: '', facts: f,
   });
 
   const lookup = async (id) => {
@@ -714,8 +714,8 @@ export default function BondSimulator() {
         return;
       }
       problems.push(`not among the ${data.count || 0} outstanding Treasuries in this site's list`
-        + ' — STRIPS are created by dealers rather than auctioned, so they are absent from Treasury\u2019s'
-        + ' securities data. If this is one, pick its component type above and enter the terms by hand');
+        + ' — this models Treasuries only. STRIPS are created by dealers rather than auctioned, so they are'
+        + ' absent from Treasury\u2019s data too: pick the component type above and enter the terms by hand');
     } catch (e) {
       problems.push(`site cache: ${e.message}`);
     }
@@ -980,10 +980,10 @@ export default function BondSimulator() {
         .seg button.on{background:#242B34;color:var(--text)}
       `}</style>
 
-      <h1>Real bond returns simulator</h1>
+      <h1>Treasury real return simulator</h1>
       <p className="lede">
-        Draw any two of the nominal, inflation, and real rate paths — the third follows from the Fisher relation.
-        The charts run to the maturity of your longest holding, so a 30-year bond is modeled to the end of its life.
+        US Treasuries and TIPS. Draw any two of the nominal, inflation and real rate paths — the third follows
+        from the Fisher relation — and the charts run to the maturity of your longest holding.
       </p>
 
       <div className="layout">
@@ -1059,8 +1059,8 @@ export default function BondSimulator() {
                       <td>Y{t}</td>
                       {pricedBonds.length === 0 && (
               <div className="empty">
-                No holdings yet. Add one and enter a CUSIP to pull its terms from Treasury, or type the coupon and
-                maturity in by hand.
+                No holdings yet. Add one and enter the CUSIP of any outstanding Treasury or TIPS to pull its terms
+                from the cached Treasury data, or type the coupon and maturity in by hand.
               </div>
             )}
             {pricedBonds.map((b, i) => (
@@ -1265,8 +1265,8 @@ export default function BondSimulator() {
             )}
             {pricedBonds.length === 0 && (
               <div className="empty">
-                No holdings yet. Add one and enter a CUSIP to pull its terms from Treasury, or type the coupon and
-                maturity in by hand.
+                No holdings yet. Add one and enter the CUSIP of any outstanding Treasury or TIPS to pull its terms
+                from the cached Treasury data, or type the coupon and maturity in by hand.
               </div>
             )}
             {pricedBonds.map((b, i) => (
@@ -1319,17 +1319,13 @@ export default function BondSimulator() {
                   <div className="f"><span>Years to maturity</span>
                     <input className="input mono" type="number" min={1} max={MAX_HORIZON} value={b.maturity}
                       onChange={(e) => edit(b.id, 'maturity', Math.max(1, Math.min(MAX_HORIZON, parseInt(e.target.value) || 1)))} /></div>
-                  {b.type === 'tips' ? (
+                  {b.type === 'tips' && (
                     <div className="f"><span>Index ratio</span>
                       <input className="input mono" type="number" step="0.00001"
                         placeholder={b.indexRatio.toFixed(5)}
                         value={Number.isFinite(b.indexRatioOverride) ? b.indexRatioOverride : ''}
                         onChange={(e) => patch(b.id, { indexRatioOverride:
                           e.target.value === '' ? null : parseFloat(e.target.value) })} /></div>
-                  ) : (
-                    <div className="f"><span>Credit spread (%)</span>
-                      <input className="input mono" type="number" step="0.05" value={b.spread}
-                        onChange={(e) => edit(b.id, 'spread', parseFloat(e.target.value) || 0)} /></div>
                   )}
                 </div>
                 {b.type === 'tips' && (() => {
@@ -1509,9 +1505,10 @@ export default function BondSimulator() {
           <div className="panel">
             <h2>Model assumptions</h2>
             <p className="fine">
-              Coupons are annual though Treasuries pay semiannually. Bonds are repriced each year off a flat curve
-              rather than a full term structure. TIPS discount at the real path and index to the inflation path;
-              nominal bonds discount at the nominal path. Principal is floored at original par at maturity, but the
+              Coupons are annual though Treasuries pay semiannually. Securities are repriced each year off a flat
+              curve rather than a full term structure. Everything here is a Treasury obligation, so no credit
+              spread is modeled. TIPS discount at the real path and index to the inflation path;
+              nominal Treasuries discount at the nominal path. Principal is floored at original par at maturity, but the
               floor's option value is not in the interim marks. Defaults, calls, accrued interest, and taxes are
               not modeled.
             </p>

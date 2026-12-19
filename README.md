@@ -1,4 +1,4 @@
-# Bond return simulator
+# Treasury real return simulator
 
 Static page — no server, no build step required to deploy. `index.html` and the
 prebuilt `app.js` are all GitHub Pages needs.
@@ -44,15 +44,15 @@ rather than guessing.
 Treasury and the app share `src/data.js` for parsing, so the cache and a live
 call can never disagree about how a CSV is read.
 
-### Non-Treasury bonds
+### Treasuries only
 
-Corporates and munis are not in Treasury's data, so they stay manual entry.
-FINRA's TRACE API is the obvious source and is deliberately not wired up: its
+Corporates and munis are deliberately out of scope, and there is no credit
+spread input — every security modeled here is a Treasury obligation. FINRA's
+TRACE API would be the source if that changed, and is not wired up: its
 [API Terms](https://developer.finra.org/sites/default/files/2021-11/FINRA%20-%20API%20Terms%20of%20Service.pdf)
-restrict access to Authorized Users (§3.3(a)) and bar acting as a bulk
-distributor (§3.3(e)), so baking TRACE data into a public site is not
-something to do without reading the Fixed Income Specific Terms and
-attributing FINRA as owner and source.
+limit access to Authorized Users (§3.3(a)) and bar acting as a bulk
+distributor (§3.3(e)), so republishing TRACE data from a public site is not
+something to do without reading the Fixed Income Specific Terms.
 
 ## STRIPS
 
