@@ -700,30 +700,32 @@ export default function BondSimulator() {
     patch(id, { status: 'loading', note: '', facts: null });
     const problems = [];
 
-    // The build bakes every TIPS into the site, so the common case is local.
+    // TreasuryDirect refuses browsers, so the build bakes every outstanding
+    // marketable Treasury into the site. This is the normal path, not a backup.
     try {
-      const { data } = await fetchCached('tips.json');
-      const hit = (data.securities || []).find((r) => (r.cusip || '').toUpperCase() === cusip);
+      const { data } = await fetchCached('securities.json');
+      const hit = (data.securities || {})[cusip];
       if (hit) {
-        const refCpiDated = num(hit.refCpiOnDatedDate);
         applyOfficial(id, {
-          isTips: true,
+          isTips: !!hit.isTips,
           securityType: hit.securityType, securityTerm: hit.securityTerm,
           coupon: num(hit.interestRate),
-          maturityDate: dateOnly(hit.maturityDate), datedDate: dateOnly(hit.datedDate),
-          refCpiDated,
+          maturityDate: hit.maturityDate || null,
+          datedDate: hit.datedDate || null,
+          refCpiDated: num(hit.refCpiOnDatedDate),
           indexRatioOnIssue: num(hit.indexRatioOnIssueDate),
           paymentFrequency: hit.interestPaymentFrequency || '',
-          lastAuctionDate: dateOnly(hit.auctionDate),
+          lastAuctionDate: hit.auctionDate || null,
           lastAuctionYield: num(hit.highYield), lastAuctionPrice: num(hit.pricePer100),
           auctionCount: 1,
         }, 'sitecache');
         return;
       }
-      problems.push('not in the site\u2019s TIPS list');
+      problems.push(`not an outstanding Treasury in this site's list of ${data.count || 0}`);
     } catch (e) {
       problems.push(`site cache: ${e.message}`);
     }
+
     try {
       const f = await fetchTreasuryDirect(cusip);
       if (f) { applyOfficial(id, f, 'treasurydirect'); return; }

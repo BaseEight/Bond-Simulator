@@ -16,12 +16,22 @@ const CURVE = JSON.stringify({ asOf: '2026-12-17', source: 'Treasury daily rate 
 const CPI = JSON.stringify({ fetchedAt: new Date().toISOString(),
   months: { '2026-09': 326.401, '2026-10': 327.112, '2025-11': 317.905, '2025-12': 318.220 } });
 
+const SECS = JSON.stringify({ fetchedAt: new Date().toISOString(), count: 2, securities: {
+  '912810US5': { cusip:'912810US5', isTips:true, securityType:'TIPS', securityTerm:'30-Year',
+    interestRate:'2.375', maturityDate:'2056-02-15', datedDate:'2026-02-15',
+    refCpiOnDatedDate:'324.08800', indexRatioOnIssueDate:'0.99991',
+    interestPaymentFrequency:'Semi-Annual', auctionDate:'2026-08-20', highYield:'0.029730', pricePer100:'88.317' },
+  '91282CNL8': { cusip:'91282CNL8', isTips:false, securityType:'Note', securityTerm:'10-Year',
+    interestRate:'4.750', maturityDate:'2036-11-15', datedDate:'2026-11-15',
+    refCpiOnDatedDate:'', indexRatioOnIssueDate:'',
+    interestPaymentFrequency:'Semi-Annual', auctionDate:'2026-11-12', highYield:'0.04812', pricePer100:'99.48' } } });
+
 let treasuryHits = 0, cacheHits = 0;
 globalThis.fetch = async (u) => {
   u = String(u);
   if (u.includes('/Bond-Simulator/data/')) {
     cacheHits++;
-    const body = u.includes('cpi.json') ? CPI : u.includes('curve.json') ? CURVE : '{"securities":[]}';
+    const body = u.includes('cpi.json') ? CPI : u.includes('curve.json') ? CURVE : SECS;
     return { ok: true, status: 200, text: async () => body };
   }
   treasuryHits++;                       // what a real browser would be refused

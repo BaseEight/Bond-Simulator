@@ -58,35 +58,55 @@ if (cpi) {
   wrote++;
 }
 
-// Every TIPS in one file, so the common CUSIP lookup needs no live call.
-log('TIPS reference list');
-const tips = await task('TreasuryDirect TIPS', async () => {
-  const rows = await get(`${ORIGINS.td}/TA_WS/securities/search?type=TIPS&format=json`, 'json');
-  if (!Array.isArray(rows)) throw new Error('unexpected shape');
-  const by = new Map();
+// TreasuryDirect is blocked from browsers too, so every outstanding
+// marketable Treasury goes into the site. Matured issues are dropped to keep
+// the file small — they cannot be held.
+log('Treasury securities');
+const TYPES = ['TIPS', 'Note', 'Bond', 'Bill', 'FRN', 'CMB'];
+const today = new Date().toISOString().slice(0, 10);
+
+const pick = (...v) => v.find((x) => x !== undefined && x !== null && x !== '') || '';
+
+const securities = {};
+let scanned = 0;
+for (const type of TYPES) {
+  const rows = await task(`${type} list`, async () => {
+    const r = await get(`${ORIGINS.td}/TA_WS/securities/search?type=${type}&format=json`, 'json');
+    if (!Array.isArray(r)) throw new Error('unexpected shape');
+    return r;
+  });
+  if (!rows) continue;
+  scanned += rows.length;
   for (const r of rows) {
-    if (!r.cusip) continue;
-    const prev = by.get(r.cusip) || {};
-    by.set(r.cusip, {
-      cusip: r.cusip,
-      securityType: r.securityType || prev.securityType || 'TIPS',
-      securityTerm: r.securityTerm || prev.securityTerm || '',
-      interestRate: r.interestRate || prev.interestRate || '',
-      maturityDate: r.maturityDate || prev.maturityDate || '',
-      datedDate: r.datedDate || prev.datedDate || '',
-      refCpiOnDatedDate: r.refCpiOnDatedDate || prev.refCpiOnDatedDate || '',
-      indexRatioOnIssueDate: r.indexRatioOnIssueDate || prev.indexRatioOnIssueDate || '',
-      interestPaymentFrequency: r.interestPaymentFrequency || prev.interestPaymentFrequency || '',
-      auctionDate: r.auctionDate || prev.auctionDate || '',
-      highYield: r.highYield || prev.highYield || '',
-      pricePer100: r.pricePer100 || prev.pricePer100 || '',
-    });
+    const cusip = (r.cusip || '').toUpperCase();
+    const maturity = (r.maturityDate || '').slice(0, 10);
+    if (!cusip || !maturity || maturity < today) continue;   // outstanding only
+    const prev = securities[cusip] || {};
+    securities[cusip] = {
+      cusip,
+      isTips: /tips/i.test(r.securityType || prev.securityType || '') || !!pick(r.refCpiOnDatedDate, prev.refCpiOnDatedDate),
+      securityType: pick(r.securityType, prev.securityType),
+      securityTerm: pick(r.securityTerm, prev.securityTerm),
+      interestRate: pick(r.interestRate, prev.interestRate),
+      maturityDate: maturity,
+      datedDate: pick((r.datedDate || '').slice(0, 10), prev.datedDate),
+      refCpiOnDatedDate: pick(r.refCpiOnDatedDate, prev.refCpiOnDatedDate),
+      indexRatioOnIssueDate: pick(r.indexRatioOnIssueDate, prev.indexRatioOnIssueDate),
+      interestPaymentFrequency: pick(r.interestPaymentFrequency, prev.interestPaymentFrequency),
+      // keep the most recent auction's clearing figures
+      auctionDate: pick((r.auctionDate || '').slice(0, 10), prev.auctionDate),
+      highYield: pick(r.highYield, prev.highYield),
+      pricePer100: pick(r.pricePer100, prev.pricePer100),
+    };
   }
-  return [...by.values()];
-});
-if (tips) {
-  await writeFile(new URL('tips.json', OUT), JSON.stringify({ fetchedAt, securities: tips }, null, 2));
-  log(`  -> tips.json   ${tips.length} securities`);
+}
+
+const list = Object.values(securities);
+if (list.length) {
+  await writeFile(new URL('securities.json', OUT), JSON.stringify(
+    { fetchedAt, count: list.length, securities }, null, 0));
+  const tipsCount = list.filter((x) => x.isTips).length;
+  log(`  -> securities.json  ${list.length} outstanding of ${scanned} scanned (${tipsCount} TIPS)`);
   wrote++;
 }
 

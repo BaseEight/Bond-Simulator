@@ -23,13 +23,15 @@ page showed:
 | --- | --- |
 | `home.treasury.gov` | **refused** |
 | `api.bls.gov` | allowed |
-| `treasurydirect.gov` | untested |
+| `treasurydirect.gov` | **refused** |
 | `api.fiscaldata.treasury.gov` | untested |
+
+Only BLS allows it, so everything else is fetched at build time instead.
 
 So Treasury data cannot be fetched by the page. The workaround is that the
 **Actions runner is a server**, and CORS does not apply to it. On every push
 and every weekday at 11:00 UTC, `scripts/fetch-data.mjs` pulls the nominal and
-real yield curves, the CPI-U series and the full TIPS list, and writes them
+real yield curves, the CPI-U series and the full list of outstanding Treasuries, and writes them
 into the published site as `data/*.json`. The page then loads those
 same-origin, which can never be blocked.
 
