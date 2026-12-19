@@ -68,6 +68,24 @@ export default {
 };
 ```
 
+## STRIPS
+
+Each holding can be a whole security, a **principal STRIP** or an **interest
+STRIP**. Both components are zero coupon, so the coupon is fixed at 0, but
+they differ at maturity, per
+[31 CFR 356.31](https://www.law.cornell.edu/cfr/text/31/356.31):
+
+- a stripped **principal** component is repaid at the greater of
+  inflation-adjusted principal or par — the deflation floor applies;
+- a stripped **interest** component is paid its adjusted value times the
+  maturity-date Reference CPI, with no floor described, so sustained deflation
+  can take it below par.
+
+STRIPS are created by dealers rather than auctioned, so they do not appear in
+Treasury's securities data and will not resolve from a CUSIP. Enter the terms
+by hand. Interest components are fungible — the same maturity date shares a
+CUSIP whatever security it came from.
+
 ## Without any network
 
 Everything stays usable by hand. Drag the rate paths, type CPI-U months, enter

@@ -471,7 +471,11 @@ function simulate(bonds, series, horizon) {
     if (k < 1 || k > b.maturity) return 0;
     if (b.type === 'tips') {
       const adjPar = b.faceValue * b.indexRatio * cpiAt(k);
-      return adjPar * (b.coupon / 100) + (k === b.maturity ? Math.max(adjPar, b.faceValue) : 0);
+      // 31 CFR 356.31: a stripped principal component is repaid at the greater
+      // of inflation-adjusted principal or par, as a whole TIPS is. No such
+      // floor is described for interest components, so they are not floored.
+      const atMaturity = b.strip === 'interest' ? adjPar : Math.max(adjPar, b.faceValue);
+      return adjPar * (b.coupon / 100) + (k === b.maturity ? atMaturity : 0);
     }
     return b.faceValue * (b.coupon / 100) + (k === b.maturity ? b.faceValue : 0);
   };
@@ -676,11 +680,14 @@ export default function BondSimulator() {
 
   const addBond = () => setBonds((p) => [...p, {
     id: Date.now(), type: 'nominal', cusip: '', name: `Bond ${p.length + 1}`,
-    faceValue: 1000, coupon: 5, maturity: 5, spread: 1, pricePaid: null, priceSource: null,
+    faceValue: 1000, coupon: 5, maturity: 5, spread: 1, strip: 'none', pricePaid: null, priceSource: null,
     refCpiDated: null, indexRatioOverride: null, datedDate: '', refCpiStatus: 'idle', refCpiNote: '', source: 'manual', note: '', facts: null, status: 'idle',
   }]);
   const removeBond = (id) => setBonds((p) => p.filter((b) => b.id !== id));
   const patch = (id, f) => setBonds((p) => p.map((b) => (b.id === id ? { ...b, ...f } : b)));
+  const setStrip = (id, strip) => setBonds((p) => p.map((b) => (b.id === id
+    ? { ...b, strip, ...(strip === 'none' ? {} : { coupon: 0 }) } : b)));
+
   const edit = (id, field, value) => setBonds((p) => p.map((b) => (b.id === id
     ? { ...b, [field]: value, source: ['treasurydirect', 'fiscaldata', 'websearch'].includes(b.source) ? 'edited' : b.source }
     : b)));
@@ -721,7 +728,9 @@ export default function BondSimulator() {
         }, 'sitecache');
         return;
       }
-      problems.push(`not an outstanding Treasury in this site's list of ${data.count || 0}`);
+      problems.push(`not among the ${data.count || 0} outstanding Treasuries in this site's list`
+        + ' — STRIPS are created by dealers rather than auctioned, so they are absent from Treasury\u2019s'
+        + ' securities data. If this is one, pick its component type above and enter the terms by hand');
     } catch (e) {
       problems.push(`site cache: ${e.message}`);
     }
@@ -1295,6 +1304,22 @@ export default function BondSimulator() {
                   <button className={b.type === 'tips' ? 'on' : ''} onClick={() => edit(b.id, 'type', 'tips')}>
                     <Shield size={12} /> Inflation-linked</button>
                 </div>
+                <div className="seg" style={{ marginBottom: 9 }}>
+                  {[['none', 'Whole security'], ['principal', 'Principal STRIP'], ['interest', 'Interest STRIP']]
+                    .map(([v, label]) => (
+                      <button key={v} className={(b.strip || 'none') === v ? 'on' : ''}
+                        onClick={() => setStrip(b.id, v)}>{label}</button>
+                    ))}
+                </div>
+                {b.strip && b.strip !== 'none' && (
+                  <div className="note info"><span>
+                    Zero coupon: one payment at maturity, so the coupon is fixed at 0.
+                    {b.strip === 'interest'
+                      ? ' An interest component has no deflation floor, so a falling price level can take it below par.'
+                      : ' A principal component keeps the floor at original par.'}
+                  </span></div>
+                )}
+
                 <div className="cusip-row">
                   <input className="input mono" placeholder="CUSIP" maxLength={9} value={b.cusip}
                     onChange={(e) => edit(b.id, 'cusip', e.target.value.toUpperCase())}
@@ -1308,8 +1333,9 @@ export default function BondSimulator() {
                   <div className="f"><span>{b.type === 'tips' ? 'Original par ($)' : 'Face value ($)'}</span>
                     <input className="input mono" type="number" value={b.faceValue}
                       onChange={(e) => edit(b.id, 'faceValue', parseFloat(e.target.value) || 0)} /></div>
-                  <div className="f"><span>{b.type === 'tips' ? 'Real coupon (%)' : 'Coupon (%)'}</span>
-                    <input className="input mono" type="number" step="0.125" value={b.coupon}
+                  <div className="f"><span>{b.strip && b.strip !== 'none' ? 'Coupon (zero)' : b.type === 'tips' ? 'Real coupon (%)' : 'Coupon (%)'}</span>
+                    <input className={`input mono${b.strip && b.strip !== 'none' ? ' ro' : ''}`}
+                      type="number" step="0.125" readOnly={!!b.strip && b.strip !== 'none'} value={b.coupon}
                       onChange={(e) => edit(b.id, 'coupon', parseFloat(e.target.value) || 0)} /></div>
                   <div className="f"><span>Years to maturity</span>
                     <input className="input mono" type="number" min={1} max={MAX_HORIZON} value={b.maturity}
