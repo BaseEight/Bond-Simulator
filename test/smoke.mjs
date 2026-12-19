@@ -33,7 +33,7 @@ const has = (t) => html.includes(t);
 let failed = 0;
 console.log('\nsanity checks');
 for (const [label, ok] of [
-  ['renders the app shell',        has('Real bond returns simulator')],
+  ['renders the app shell',        has('Treasury real return simulator')],
   ['Data sources panel present',   has('Data sources')],
   ['CPI-U series panel present',   has('CPI-U series')],
   ['empty holdings state shown',   has('No holdings yet')],
