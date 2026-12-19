@@ -13,30 +13,43 @@ git push -u origin main
 
 Then **Settings → Pages → Source: Deploy from a branch → `main` / `(root)`**.
 
-## The open question: will it reach the data?
+## How it gets data
 
-Pages is static hosting. Every request runs in the visitor's browser against
-`home.treasury.gov`, `api.bls.gov`, `treasurydirect.gov` and
-`api.fiscaldata.treasury.gov` — so **each of those hosts decides whether to
-allow it**, exactly as in any other browser. Hosting on GitHub changes nothing
-about that. Treasury publishes no CORS policy I could confirm, and one API
-directory lists it as both "Unknown" and "does not support CORS", so the
-honest answer is that this has to be tested.
+Pages is static hosting: every request from the page runs in the visitor's
+browser, so each host decides whether to allow it. Testing from a deployed
+page showed:
 
-The **Data sources** panel is that test. It probes all four hosts and reports
-round-trip time or the failure. A browser cannot distinguish "blocked by CORS"
-from "host unreachable" — both arrive as an opaque `TypeError` — so the panel
-says exactly that rather than guessing.
+| Host | Cross-origin from a browser |
+| --- | --- |
+| `home.treasury.gov` | **refused** |
+| `api.bls.gov` | allowed |
+| `treasurydirect.gov` | untested |
+| `api.fiscaldata.treasury.gov` | untested |
 
-### If they're blocked
+So Treasury data cannot be fetched by the page. The workaround is that the
+**Actions runner is a server**, and CORS does not apply to it. On every push
+and every weekday at 11:00 UTC, `scripts/fetch-data.mjs` pulls the nominal and
+real yield curves, the CPI-U series and the full TIPS list, and writes them
+into the published site as `data/*.json`. The page then loads those
+same-origin, which can never be blocked.
 
-Put a proxy template in the same panel, containing `{url}`:
+Order of preference, per source: the baked-in cache, then a live call, then
+stored defaults, then your own typing. The **Data sources** panel shows which
+one answered. A browser cannot distinguish "blocked by CORS" from "host
+unreachable" — both arrive as an opaque `TypeError` — so it reports that
+rather than guessing.
+
+Treasury and the app share `src/data.js` for parsing, so the cache and a live
+call can never disagree about how a CSV is read.
+
+### If you would rather proxy
+
+The panel also accepts a proxy template containing `{url}`, stored in your
+browser only:
 
 ```
 https://your-worker.example.workers.dev/?u={url}
 ```
-
-A minimal Cloudflare Worker:
 
 ```js
 export default {
@@ -53,8 +66,6 @@ export default {
 };
 ```
 
-The template is stored in your browser only, never committed.
-
 ## Without any network
 
 Everything stays usable by hand. Drag the rate paths, type CPI-U months, enter
@@ -67,8 +78,10 @@ curve is labelled with its age and warns past 30 days.
 npm install && npm test
 ```
 
-`test/smoke.mjs` renders with every fetch failing; `test/smoke2.mjs` renders
-against realistic Treasury CSV and BLS JSON and checks the parsed values.
+`smoke.mjs` renders with every fetch failing. `smoke2.mjs` renders against
+realistic Treasury CSV and BLS JSON and checks the parsed values. `smoke3.mjs`
+covers the real deployment case: Treasury refused, cache present, and asserts
+the page makes no cross-origin call at all.
 
 ## Rebuilding
 

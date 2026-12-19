@@ -4,7 +4,7 @@
   "description": "Bond and TIPS return simulator \u2014 static, no server.",
   "scripts": {
     "build": "esbuild src/main.jsx --bundle --minify --format=esm --define:process.env.NODE_ENV='\"production\"' --outfile=app.js",
-    "test": "node test/smoke.mjs && node test/smoke2.mjs"
+    "test": "node test/smoke.mjs && node test/smoke2.mjs && node test/smoke3.mjs"
   },
   "license": "ISC",
   "dependencies": {

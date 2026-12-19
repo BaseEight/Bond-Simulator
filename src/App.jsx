@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { ORIGINS, RATES_CSV, BLS_URL, parseRatesCsv, parseBls } from './data.js';
 import { Plus, Trash2, Search, Loader2, AlertTriangle, Check, Shield, Landmark, Globe, Lock, RotateCcw } from 'lucide-react';
 
 const BOND_COLORS = ['#E3A458', '#59C48C', '#E2685D', '#54C7C0', '#B18CD9', '#F2C46D', '#7FB3FF'];
@@ -16,13 +17,6 @@ const LABELS = { nominal: 'Nominal risk-free', inflation: 'Inflation', real: 'Re
 /* guaranteed to. Every fetch records why it failed, and an optional   */
 /* proxy template can be set at runtime without editing code.          */
 /* ------------------------------------------------------------------ */
-
-const ORIGINS = {
-  rates: 'https://home.treasury.gov',
-  td: 'https://www.treasurydirect.gov',
-  fd: 'https://api.fiscaldata.treasury.gov',
-  bls: 'https://api.bls.gov',
-};
 
 const PROXY_KEY = 'bondsim.proxy';
 let proxyTemplate = '';
@@ -63,36 +57,6 @@ async function getJson(url, opts) {
   catch { throw new Error('response was not JSON (a proxy or error page?)'); }
 }
 
-const RATES_CSV = (kind, year) =>
-  `${ORIGINS.rates}/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/${year}/all`
-  + `?type=${kind}&field_tdr_date_value=${year}&page&_format=csv`;
-
-// Latest dated row of a Treasury rates CSV -> [[tenor in years, yield], ...]
-function parseRatesCsv(text) {
-  const lines = text.trim().split(/\r?\n/).filter(Boolean);
-  if (lines.length < 2) throw new Error('empty CSV');
-  const cells = (l) => l.split(',').map((c) => c.replace(/^"|"$/g, '').trim());
-  const head = cells(lines[0]);
-  let best = null, bestDate = null;
-  for (const line of lines.slice(1)) {
-    const row = cells(line);
-    const d = new Date(row[0]);
-    if (Number.isNaN(d.getTime())) continue;
-    if (!bestDate || d > bestDate) { bestDate = d; best = row; }
-  }
-  if (!best) throw new Error('no dated rows');
-  const anchors = [];
-  head.forEach((h, i) => {
-    const m = h.match(/^(\d+)\s*(MO|YR)/i);
-    const v = parseFloat(best[i]);
-    if (!m || !Number.isFinite(v)) return;
-    const years = /mo/i.test(m[2]) ? parseInt(m[1], 10) / 12 : parseInt(m[1], 10);
-    if (years >= 1) anchors.push([years, v]);
-  });
-  if (anchors.length < 2) throw new Error('no usable tenors');
-  return { asOf: bestDate.toISOString().slice(0, 10), anchors };
-}
-
 // In early January the current year's file can be empty, so fall back a year.
 async function fetchCurveCsv() {
   const now = new Date();
@@ -112,28 +76,21 @@ async function fetchCurveCsv() {
   return { asOf: nom.asOf, source: 'Treasury daily rate CSVs', nominal: nom.anchors, real: real.anchors };
 }
 
-// BLS public API v2 with no registration key: capped at 25 requests a day.
-const BLS_URL = (a, b) =>
-  `${ORIGINS.bls}/publicAPI/v2/timeseries/data/CUUR0000SA0?startyear=${a}&endyear=${b}`;
-
-// One CPI-U series serves every date the model needs, so a single fetch
+// One CPI-U series serves every date the model needs, so a single source
 // covers both today's reference CPI and every bond's dated date.
 async function fetchCpiSeries() {
   const end = new Date().getFullYear();
   const { data } = await getJson(BLS_URL(end - 2, end));
-  if (data.status && data.status !== 'REQUEST_SUCCEEDED') {
-    throw new Error((data.message && data.message[0]) || data.status);
-  }
-  const rows = (((data.Results || {}).series || [])[0] || {}).data || [];
-  const out = {};
-  for (const r of rows) {
-    const m = /^M(\d{2})$/.exec(r.period);   // M13 is the annual average, skip it
-    const v = parseFloat(r.value);
-    if (m && m[1] !== '13' && Number.isFinite(v)) out[`${r.year}-${m[1]}`] = v;
-  }
-  const n = Object.keys(out).length;
-  if (!n) throw new Error('no monthly observations returned');
-  return out;
+  return parseBls(data);
+}
+
+// Written into the site by the build, so this is same-origin and immune to the
+// cross-origin refusals that stop the live Treasury calls.
+const siteData = (name) => new URL(`data/${name}`, document.baseURI).href;
+
+async function fetchCached(name) {
+  const { data, ms } = await getJson(siteData(name));
+  return { data, ms };
 }
 
 const RATE_MIN = -3, RATE_MAX = 15, SNAP = 0.05, MAX_HORIZON = 40;
@@ -742,6 +699,31 @@ export default function BondSimulator() {
     if (!cusip) return;
     patch(id, { status: 'loading', note: '', facts: null });
     const problems = [];
+
+    // The build bakes every TIPS into the site, so the common case is local.
+    try {
+      const { data } = await fetchCached('tips.json');
+      const hit = (data.securities || []).find((r) => (r.cusip || '').toUpperCase() === cusip);
+      if (hit) {
+        const refCpiDated = num(hit.refCpiOnDatedDate);
+        applyOfficial(id, {
+          isTips: true,
+          securityType: hit.securityType, securityTerm: hit.securityTerm,
+          coupon: num(hit.interestRate),
+          maturityDate: dateOnly(hit.maturityDate), datedDate: dateOnly(hit.datedDate),
+          refCpiDated,
+          indexRatioOnIssue: num(hit.indexRatioOnIssueDate),
+          paymentFrequency: hit.interestPaymentFrequency || '',
+          lastAuctionDate: dateOnly(hit.auctionDate),
+          lastAuctionYield: num(hit.highYield), lastAuctionPrice: num(hit.pricePer100),
+          auctionCount: 1,
+        }, 'sitecache');
+        return;
+      }
+      problems.push('not in the site\u2019s TIPS list');
+    } catch (e) {
+      problems.push(`site cache: ${e.message}`);
+    }
     try {
       const f = await fetchTreasuryDirect(cusip);
       if (f) { applyOfficial(id, f, 'treasurydirect'); return; }
@@ -761,15 +743,36 @@ export default function BondSimulator() {
   const seedFromCurve = (c = curve, mode = curveMode) =>
     setSeries(reconcile(curveToSeries(c, mode, horizon), derived));
 
-  const loadCurve = useCallback(async () => {
+  const loadCurve = useCallback(async (opts = {}) => {
     setCurveStatus('loading'); setCurveNote('');
-    try {
-      const next = await fetchCurveCsv();
+    const apply = (next, note, probe) => {
       setCurve(next);
       setSeries(reconcile(curveToSeries(next, curveMode, horizon), derived));
-      setCurveStatus('done');
-      setCurveNote(`Treasury daily rate CSVs, ${next.asOf}.`);
-      setProbes((p) => ({ ...p, rates: { ok: true, detail: `as of ${next.asOf}` } }));
+      setCurveStatus('done'); setCurveNote(note);
+      setProbes((p) => ({ ...p, ...probe }));
+    };
+
+    // 1. the copy the build baked into this site
+    if (!opts.liveOnly) {
+      try {
+        const { data } = await fetchCached('curve.json');
+        if (Array.isArray(data.nominal) && Array.isArray(data.real)) {
+          const age = daysSince((data.fetchedAt || '').slice(0, 10));
+          apply({ asOf: data.asOf, source: 'site cache', nominal: data.nominal, real: data.real },
+            `Built into this site from Treasury, as of ${data.asOf}`
+            + `${age !== null ? ` (fetched ${age === 0 ? 'today' : `${age}d ago`})` : ''}.`,
+            { cache: { ok: true, detail: `curve ${data.asOf}` } });
+          return;
+        }
+      } catch (e) {
+        setProbes((p) => ({ ...p, cache: { ok: false, detail: e.message } }));
+      }
+    }
+
+    // 2. straight from Treasury, which a browser usually cannot do
+    try {
+      const next = await fetchCurveCsv();
+      apply(next, `Live from Treasury, ${next.asOf}.`, { rates: { ok: true, detail: `as of ${next.asOf}` } });
     } catch (e) {
       setCurveStatus('error');
       setCurveNote(`${e.message}. Keeping the stored levels — drag the paths to set them by hand.`);
@@ -779,13 +782,22 @@ export default function BondSimulator() {
 
   const loadCpi = useCallback(async () => {
     setCpiStatus('loading'); setCpiNote('');
-    try {
-      const series = await fetchCpiSeries();
-      setCpi((prev) => ({ ...prev, ...series }));
-      const months = Object.keys(series).sort();
+    const apply = (months, note, probe) => {
+      setCpi((prev) => ({ ...prev, ...months }));
+      const keys = Object.keys(months).sort();
       setCpiStatus('done');
-      setCpiNote(`${months.length} months of CPI-U, through ${monthLabel(months[months.length - 1])}.`);
-      setProbes((p) => ({ ...p, bls: { ok: true, detail: `${months.length} months` } }));
+      setCpiNote(`${note} ${keys.length} months, through ${monthLabel(keys[keys.length - 1])}.`);
+      setProbes((p) => ({ ...p, ...probe }));
+    };
+    try {
+      const { data } = await fetchCached('cpi.json');
+      if (data.months && Object.keys(data.months).length) {
+        apply(data.months, 'Built into this site from BLS.', { cache: { ok: true, detail: 'cpi + curve' } });
+        return;
+      }
+    } catch { /* fall through to the live call */ }
+    try {
+      apply(await fetchCpiSeries(), 'Live from BLS.', { bls: { ok: true, detail: 'live' } });
     } catch (e) {
       setCpiStatus('error');
       setCpiNote(`${e.message}. Enter the months below by hand from bls.gov.`);
@@ -795,12 +807,17 @@ export default function BondSimulator() {
 
   // One cheap request per host, purely to report what this browser can reach.
   const probeAll = useCallback(async () => {
-    setProbes({ rates: { pending: true }, bls: { pending: true }, td: { pending: true }, fd: { pending: true } });
+    setProbes({ cache: { pending: true }, rates: { pending: true }, bls: { pending: true },
+      td: { pending: true }, fd: { pending: true } });
     const run = async (key, fn) => {
       try { const detail = await fn(); setProbes((p) => ({ ...p, [key]: { ok: true, detail } })); }
       catch (e) { setProbes((p) => ({ ...p, [key]: { ok: false, detail: e.message } })); }
     };
     await Promise.all([
+      run('cache', async () => {
+        const { data, ms } = await fetchCached('curve.json');
+        return `${data.asOf} · ${ms} ms`;
+      }),
       run('rates', async () => {
         const { ms } = await getText(RATES_CSV('daily_treasury_yield_curve', new Date().getFullYear()));
         return `${ms} ms`;
@@ -839,6 +856,7 @@ export default function BondSimulator() {
   const anyPriced = bonds.some((b) => Number.isFinite(b.pricePaid));
 
   const badge = (b) => {
+    if (b.source === 'sitecache') return <span className="badge tr"><Landmark size={10} /> Treasury (cached)</span>;
     if (b.source === 'treasurydirect') return <span className="badge tr"><Landmark size={10} /> TreasuryDirect</span>;
     if (b.source === 'fiscaldata') return <span className="badge tr"><Landmark size={10} /> Fiscal Data</span>;
     if (b.source === 'websearch') return <span className="badge ws"><Globe size={10} /> Web</span>;
@@ -1131,7 +1149,8 @@ export default function BondSimulator() {
               Every request runs in your browser, so each host decides whether to allow it. A failure here is
               almost always the host declining a cross-origin request, not an outage.
             </p>
-            {[['rates', 'home.treasury.gov — yield curves'],
+            {[['cache', 'this site — data baked in at build'],
+              ['rates', 'home.treasury.gov — yield curves'],
               ['bls', 'api.bls.gov — CPI-U'],
               ['td', 'treasurydirect.gov — CUSIP'],
               ['fd', 'fiscaldata.treasury.gov — auctions']].map(([k, label]) => {
@@ -1399,7 +1418,7 @@ export default function BondSimulator() {
                     {b.facts.lastAuctionPrice != null && <div><span className="k">Last auction price</span><span className="v">{b.facts.lastAuctionPrice}</span></div>}
                   </div>
                 )}
-                {(b.source === 'treasurydirect' || b.source === 'fiscaldata') && (
+                {(b.source === 'treasurydirect' || b.source === 'fiscaldata' || b.source === 'sitecache') && (
                   <div className="note info"><Landmark size={13} style={{ flex: 'none', marginTop: 1 }} />
                     <span>Official Treasury record. Coupons are annualized here; the security pays semiannually.</span></div>
                 )}

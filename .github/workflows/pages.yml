@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    # 11:00 UTC on weekdays — after Treasury posts the prior day's curve.
+    - cron: '0 11 * * 1-5'
 
 # Pages needs these; id-token is required by deploy-pages.
 permissions:
@@ -34,12 +37,17 @@ jobs:
 
       - run: npm test
 
-      # Assemble only what the site needs, keeping node_modules out.
+      # The runner is a server, so Treasury's lack of CORS does not apply here.
+      # Whatever it can fetch becomes same-origin data for the page.
+      - name: Fetch Treasury and BLS data
+        run: node scripts/fetch-data.mjs
+
       - name: Assemble site
         run: |
-          mkdir -p _site
+          mkdir -p _site/data
           cp index.html app.js .nojekyll _site/
-          ls -la _site
+          cp -r public/data/. _site/data/ 2>/dev/null || echo "no data fetched this run"
+          find _site -type f | sort
 
       - uses: actions/upload-pages-artifact@v3
         with:
