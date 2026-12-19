@@ -39,6 +39,13 @@ jobs:
 
       # The runner is a server, so Treasury's lack of CORS does not apply here.
       # Whatever it can fetch becomes same-origin data for the page.
+      # Temporary: prints secret NAMES only, never values, to settle whether
+      # the repository holds them under the expected names.
+      - name: What secrets does this job see
+        env:
+          ALL_SECRETS: ${{ toJSON(secrets) }}
+        run: node -e "const k=Object.keys(JSON.parse(process.env.ALL_SECRETS)); console.log('names visible to this job:', k.length?k.join(', '):'(none)')"
+
       - name: Fetch Treasury and BLS data
         run: node scripts/fetch-data.mjs
         env:
