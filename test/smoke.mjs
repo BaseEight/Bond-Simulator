@@ -1,4 +1,8 @@
 import { JSDOM } from 'jsdom';
+import { pathToFileURL } from 'node:url';
+
+// Resolve the bundle relative to this file so it runs anywhere, CI included.
+const BUNDLE = pathToFileURL(new URL('../app.js', import.meta.url).pathname).href;
 const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>',
   { url: 'https://example.github.io/bonds/', pretendToBeVisual: true });
 const g = dom.window;
@@ -16,7 +20,7 @@ console.error = (...a) => { errors.push(a.join(' ').slice(0, 300)); };
 let calls = [];
 globalThis.fetch = async (u) => { calls.push(String(u).slice(0, 70)); throw new TypeError('Failed to fetch'); };
 
-await import('/home/claude/gh/app.js');
+await import(BUNDLE);
 await new Promise(r => setTimeout(r, 900));
 console.error = origErr;
 
@@ -26,6 +30,7 @@ console.log('react errors :', errors.length ? errors.slice(0,3) : 'none');
 console.log('fetches tried:', calls.length);
 calls.slice(0,6).forEach(c => console.log('   ', c));
 const has = (t) => html.includes(t);
+let failed = 0;
 console.log('\nsanity checks');
 for (const [label, ok] of [
   ['renders the app shell',        has('Real bond returns simulator')],
@@ -36,4 +41,5 @@ for (const [label, ok] of [
   ['stale-curve warning shown',    has('days old')],
   ['no NaN in output',            !has('NaN')],
   ['rate chart drew dots',         (html.match(/<circle/g)||[]).length > 10],
-]) console.log(` ${ok ? 'PASS' : 'FAIL'}  ${label}`);
+]) { if (!ok) failed++; console.log(` ${ok ? 'PASS' : 'FAIL'}  ${label}`); }
+if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }

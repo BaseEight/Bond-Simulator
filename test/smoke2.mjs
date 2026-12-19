@@ -1,4 +1,8 @@
 import { JSDOM } from 'jsdom';
+import { pathToFileURL } from 'node:url';
+
+// Resolve the bundle relative to this file so it runs anywhere, CI included.
+const BUNDLE = pathToFileURL(new URL('../app.js', import.meta.url).pathname).href;
 const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>',
   { url: 'https://example.github.io/bonds/', pretendToBeVisual: true });
 const g = dom.window;
@@ -26,7 +30,7 @@ globalThis.fetch = async (u) => {
 };
 
 const errs = []; const oe = console.error; console.error = (...a) => errs.push(a.join(' ').slice(0,200));
-await import('/home/claude/gh/app.js');
+await import(BUNDLE);
 await new Promise(r => setTimeout(r, 1200));
 console.error = oe;
 
@@ -40,6 +44,7 @@ console.log('  10y nom/real   :', show(/10y nominal \/ real [\d.]+% \/ [\d.]+%/)
 console.log('  30y nom/real   :', show(/30y nominal \/ real [\d.]+% \/ [\d.]+%/));
 console.log('  CPI note       :', show(/\d+ months of CPI-U, through [A-Za-z]+ \d{4}/));
 console.log('  Reference CPI  :', show(/Reference CPI today [\d.]+/));
+let failed = 0;
 console.log('\nchecks');
 for (const [l, ok] of [
   ['curve replaced built-in',  txt.includes('2026-12-17')],
@@ -47,4 +52,5 @@ for (const [l, ok] of [
   ['annual avg M13 excluded',  !txt.includes('325.000')],
   ['no stale warning now',     !txt.includes('days old') || !txt.includes('stored levels')],
   ['no NaN',                   !txt.includes('NaN')],
-]) console.log(` ${ok?'PASS':'FAIL'}  ${l}`);
+]) { if (!ok) failed++; console.log(` ${ok?'PASS':'FAIL'}  ${l}`); }
+if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }

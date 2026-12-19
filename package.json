@@ -1,14 +1,13 @@
 {
   "name": "bond-return-simulator",
   "version": "1.0.0",
-  "description": "Bond and TIPS return simulator — static, no server.",
+  "description": "Bond and TIPS return simulator \u2014 static, no server.",
   "scripts": {
     "build": "esbuild src/main.jsx --bundle --minify --format=esm --define:process.env.NODE_ENV='\"production\"' --outfile=app.js",
     "test": "node test/smoke.mjs && node test/smoke2.mjs"
   },
   "license": "ISC",
   "dependencies": {
-    "jsdom": "^31.3.0",
     "lucide-react": "^0.383.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
@@ -17,6 +16,6 @@
   "type": "module",
   "devDependencies": {
     "esbuild": "^0.21.5",
-    "jsdom": "^24.0.0"
+    "jsdom": "^31.3.0"
   }
 }
