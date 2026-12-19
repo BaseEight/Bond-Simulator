@@ -1,4 +1,4 @@
-# Treasury real return simulator
+# Real bond return simulator
 
 Static page — no server, no build step required to deploy. `index.html` and the
 prebuilt `app.js` are all GitHub Pages needs.
@@ -44,15 +44,34 @@ rather than guessing.
 Treasury and the app share `src/data.js` for parsing, so the cache and a live
 call can never disagree about how a CSV is read.
 
-### Treasuries only
+### Corporate bonds and FINRA
 
-Corporates and munis are deliberately out of scope, and there is no credit
-spread input — every security modeled here is a Treasury obligation. FINRA's
-TRACE API would be the source if that changed, and is not wired up: its
-[API Terms](https://developer.finra.org/sites/default/files/2021-11/FINRA%20-%20API%20Terms%20of%20Service.pdf)
-limit access to Authorized Users (§3.3(a)) and bar acting as a bulk
-distributor (§3.3(e)), so republishing TRACE data from a public site is not
-something to do without reading the Fixed Income Specific Terms.
+Corporates are modelled with a credit spread added to the nominal path, and
+are entered by hand — Treasury's data does not cover them.
+
+FINRA's Query API can supply them. Its
+[Fixed Income Specific Terms](https://developer.finra.org/sites/default/files/2022-12/Developer%20API%20-%20Specific%20Terms%20-%20Fixed%20Income%20%2812-2022%29%5B6%5D.pdf)
+§2.3 permit redistribution to End Users for non-commercial personal or
+professional use, subject to four conditions:
+
+1. FINRA must be clearly identified as owner and source, including on derived
+   data (§2.3(a));
+2. no fee may be charged to End Users for the data (§2.3(b));
+3. End Users may not redistribute it further (§2.3(c));
+4. you must take commercially reasonable efforts to enforce that (§2.3(d)).
+
+To enable it, register for Public/Firm/Organization Query API credentials at
+developer.finra.org and add `FINRA_CLIENT_ID` and `FINRA_CLIENT_SECRET` as
+repository secrets. The build step skips cleanly without them.
+
+The dataset names under the `fixedIncomeMarket` group are not published
+anywhere I could read, so the first authenticated run **lists what is
+available** rather than guessing. Read the names out of the Actions log, then
+set a `FINRA_DATASET` repository variable to pull one.
+
+Note that §8 says the separate TRACE data licensing programme is not displaced
+by these terms, and condition 4 deserves thought for a public site: a terms-of-use
+page is the obvious commercially-reasonable effort, but that is a judgement call.
 
 ## STRIPS
 

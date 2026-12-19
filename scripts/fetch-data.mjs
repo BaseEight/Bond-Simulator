@@ -120,5 +120,59 @@ if (list.length) {
   wrote++;
 }
 
-log(`\n${wrote}/3 files written`);
-if (!wrote) { console.error('nothing fetched — leaving the site to fall back to live calls'); process.exit(0); }
+
+// ---------------------------------------------------------------------------
+// FINRA fixed income (optional)
+//
+// The Fixed Income Specific Terms (§2.3) permit redistribution to End Users
+// for their non-commercial personal or professional use, provided FINRA is
+// identified as owner and source, no fee is charged, and End Users do not
+// redistribute further. This runs only when credentials are present.
+//
+// The exact dataset names under the fixedIncomeMarket group are not published
+// anywhere I could read, so the first authenticated run lists them rather than
+// guessing. Pick the one you want and set FINRA_DATASET.
+// ---------------------------------------------------------------------------
+const FINRA_ID = process.env.FINRA_CLIENT_ID;
+const FINRA_SECRET = process.env.FINRA_CLIENT_SECRET;
+
+if (FINRA_ID && FINRA_SECRET) {
+  log('\nFINRA fixed income');
+  await task('access token + dataset discovery', async () => {
+    const basic = Buffer.from(`${FINRA_ID}:${FINRA_SECRET}`).toString('base64');
+    const tokenRes = await fetch(
+      'https://ews.fip.finra.org/fip/rest/ews/oauth2/access_token?grant_type=client_credentials',
+      { method: 'POST', headers: { Authorization: `Basic ${basic}` } });
+    if (!tokenRes.ok) throw new Error(`token HTTP ${tokenRes.status}`);
+    const { access_token: token } = await tokenRes.json();
+    if (!token) throw new Error('no access_token in the response');
+
+    const auth = { Authorization: `Bearer ${token}` };
+    const metaRes = await fetch('https://api.finra.org/metadata/group/fixedIncomeMarket', { headers: auth });
+    if (metaRes.ok) {
+      const meta = await metaRes.json();
+      const names = (Array.isArray(meta) ? meta : meta.datasets || [])
+        .map((d) => d.name || d.datasetName).filter(Boolean);
+      log(`     datasets available: ${names.length ? names.join(', ') : '(none listed — inspect the raw response)'}`);
+    } else {
+      log(`     metadata HTTP ${metaRes.status} — set FINRA_DATASET from developer.finra.org/docs`);
+    }
+
+    const dataset = process.env.FINRA_DATASET;
+    if (!dataset) return 'token ok; set FINRA_DATASET to pull a dataset';
+
+    const res = await fetch(`https://api.finra.org/data/group/fixedIncomeMarket/name/${dataset}`,
+      { headers: { ...auth, Accept: 'application/json' } });
+    if (!res.ok) throw new Error(`${dataset} HTTP ${res.status}`);
+    const rows = await res.json();
+    await writeFile(new URL('finra.json', OUT), JSON.stringify(
+      { fetchedAt, dataset, source: 'FINRA', attribution: 'Data provided by FINRA', rows }, null, 0));
+    log(`  -> finra.json  ${Array.isArray(rows) ? rows.length : '?'} rows from ${dataset}`);
+    return `${dataset} ok`;
+  });
+} else {
+  log('\nFINRA fixed income: skipped (no FINRA_CLIENT_ID / FINRA_CLIENT_SECRET)');
+}
+
+log(`\n${wrote}/3 core files written`);
+if (!wrote) console.error('nothing fetched — the site will fall back to live calls and manual entry');

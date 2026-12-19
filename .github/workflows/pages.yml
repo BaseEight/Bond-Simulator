@@ -41,6 +41,12 @@ jobs:
       # Whatever it can fetch becomes same-origin data for the page.
       - name: Fetch Treasury and BLS data
         run: node scripts/fetch-data.mjs
+        env:
+          # Optional. Add these in Settings -> Secrets -> Actions to pull FINRA
+          # fixed income data; the step skips cleanly without them.
+          FINRA_CLIENT_ID: ${{ secrets.FINRA_CLIENT_ID }}
+          FINRA_CLIENT_SECRET: ${{ secrets.FINRA_CLIENT_SECRET }}
+          FINRA_DATASET: ${{ vars.FINRA_DATASET }}
 
       - name: Assemble site
         run: |
