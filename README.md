@@ -82,9 +82,31 @@ with `Authorization: Basic base64("clientid:clientsecret")`, then
 `Authorization: Bearer <token>` against `https://api.finra.org`. `Accept`
 defaults to `text/plain`, so JSON must be requested explicitly.
 
-The first authenticated run calls `GET /datasets?group=fixedincomemarket` and
-logs the dataset names. Read them from the Actions log, then set a
-`FINRA_DATASET` repository variable.
+**What the free tier actually contains — checked, December 2026.** Discovery
+against `fixedincomemarket` with a Public credential returns aggregates only:
+
+```
+AGENCYCMOPRICING, AGENCYMARKETBREADTH, AGENCYMARKETSENTIMENT,
+AGENCYMBSARMHYBRIDPRICING, AGENCYMBSPRICING, AGENCYMBSTRADINGACTIVITY,
+AGENCYTBAPRICING, COLLATERALIZEDOBLIGATIONPRICING,
+CORPORATE144AMARKETBREADTH, CORPORATE144AMARKETSENTIMENT,
+CORPORATEMARKETBREADTH, CORPORATEMARKETSENTIMENT,
+CORPORATESANDAGENCIESCAPPEDVOLUME, DAILYCMBSPRICING,
+NONAGENCYCMOABSPRICING, NONAGENCYCMOVINTAGEPRICING,
+SECURITIZEDPRODUCTERRATA, SECURITIZEDPRODUCTSCAPPEDVOLUME,
+SECURITIZEDPRODUCTTRADINGACTIVITY, TRACEMONTHLYVOLUME,
+TREASURYDAILYAGGREGATES, TREASURYMONTHLYAGGREGATES, WEEKLYCMBSPRICING
+```
+(each also exists with a `MOCK` suffix.)
+
+There is **no security master and no per-CUSIP pricing**, so a corporate bond
+cannot be looked up by CUSIP from the free tier. Security-level TRACE data
+sits in the separate TRACE licensing programme referenced by §8. Corporates
+are therefore entered by hand, with a credit spread you source yourself.
+
+`FINRA_DATASET` is intentionally left unset: the step then only verifies the
+credential, which costs nothing and keeps the integration ready if licensing
+changes.
 
 Note that §8 says the separate TRACE data licensing programme is not displaced
 by these terms, and condition 4 deserves thought for a public site: a terms-of-use
