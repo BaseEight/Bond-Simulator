@@ -24,7 +24,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22   # jsdom 31 pulls an undici that needs Node 22 zstd bindings
           cache: npm
 
       - run: npm ci
