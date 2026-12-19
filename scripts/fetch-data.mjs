@@ -176,7 +176,15 @@ if (FINRA_ID && FINRA_SECRET) {
     return `${dataset} ok`;
   });
 } else {
-  log('\nFINRA fixed income: skipped (no FINRA_CLIENT_ID / FINRA_CLIENT_SECRET)');
+  // Report which variable is missing without ever printing a value.
+  const state = (v) => (v ? `set (${v.length} chars)` : 'MISSING');
+  log('\nFINRA fixed income: skipped');
+  log(`     FINRA_CLIENT_ID     ${state(FINRA_ID)}`);
+  log(`     FINRA_CLIENT_SECRET ${state(FINRA_SECRET)}`);
+  log(`     FINRA_DATASET       ${process.env.FINRA_DATASET || '(unset — fine, discovery runs first)'}`);
+  log('     If both read MISSING: the names must match exactly, they must be');
+  log('     repository secrets (Settings > Secrets and variables > Actions >');
+  log('     Secrets tab), not environment secrets or variables.');
 }
 
 log(`\n${wrote}/3 core files written`);
