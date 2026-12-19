@@ -44,29 +44,15 @@ rather than guessing.
 Treasury and the app share `src/data.js` for parsing, so the cache and a live
 call can never disagree about how a CSV is read.
 
-### If you would rather proxy
+### Non-Treasury bonds
 
-The panel also accepts a proxy template containing `{url}`, stored in your
-browser only:
-
-```
-https://your-worker.example.workers.dev/?u={url}
-```
-
-```js
-export default {
-  async fetch(req) {
-    const target = new URL(req.url).searchParams.get('u');
-    if (!target) return new Response('missing u', { status: 400 });
-    const r = await fetch(decodeURIComponent(target));
-    return new Response(r.body, {
-      status: r.status,
-      headers: { 'content-type': r.headers.get('content-type') || 'text/plain',
-                 'access-control-allow-origin': '*' },
-    });
-  },
-};
-```
+Corporates and munis are not in Treasury's data, so they stay manual entry.
+FINRA's TRACE API is the obvious source and is deliberately not wired up: its
+[API Terms](https://developer.finra.org/sites/default/files/2021-11/FINRA%20-%20API%20Terms%20of%20Service.pdf)
+restrict access to Authorized Users (§3.3(a)) and bar acting as a bulk
+distributor (§3.3(e)), so baking TRACE data into a public site is not
+something to do without reading the Fixed Income Specific Terms and
+attributing FINRA as owner and source.
 
 ## STRIPS
 

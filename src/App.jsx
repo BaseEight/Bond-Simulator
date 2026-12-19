@@ -18,20 +18,6 @@ const LABELS = { nominal: 'Nominal risk-free', inflation: 'Inflation', real: 'Re
 /* proxy template can be set at runtime without editing code.          */
 /* ------------------------------------------------------------------ */
 
-const PROXY_KEY = 'bondsim.proxy';
-let proxyTemplate = '';
-try { proxyTemplate = localStorage.getItem(PROXY_KEY) || ''; } catch { /* private mode */ }
-
-function setProxyTemplate(t) {
-  proxyTemplate = t || '';
-  try { t ? localStorage.setItem(PROXY_KEY, t) : localStorage.removeItem(PROXY_KEY); } catch { /* ignore */ }
-}
-const getProxyTemplate = () => proxyTemplate;
-
-// A template must contain {url}, e.g. https://me.workers.dev/?u={url}
-const viaProxy = (url) =>
-  proxyTemplate.includes('{url}') ? proxyTemplate.replace('{url}', encodeURIComponent(url)) : url;
-
 // A browser cannot tell "blocked by CORS" from "host unreachable" — both
 // arrive as an opaque TypeError with no detail. Say that, rather than
 // claiming to know which it was.
@@ -40,7 +26,7 @@ async function getText(url, { timeout = 20000 } = {}) {
   const timer = setTimeout(() => ctrl.abort(), timeout);
   const t0 = Date.now();
   try {
-    const res = await fetch(viaProxy(url), { signal: ctrl.signal });
+    const res = await fetch(url, { signal: ctrl.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const text = await res.text();
     return { text, ms: Date.now() - t0 };
@@ -592,7 +578,6 @@ export default function BondSimulator() {
   const [cpi, setCpi] = useState({});            // "YYYY-MM" -> CPI-U level
   const [cpiStatus, setCpiStatus] = useState('idle');
   const [cpiNote, setCpiNote] = useState('');
-  const [proxy, setProxy] = useState(getProxyTemplate());
   const [probes, setProbes] = useState({});      // per-source reachability
   const [bonds, setBonds] = useState([]);
 
@@ -1157,8 +1142,9 @@ export default function BondSimulator() {
           <div className="panel">
             <h2>Data sources</h2>
             <p className="sub">
-              Every request runs in your browser, so each host decides whether to allow it. A failure here is
-              almost always the host declining a cross-origin request, not an outage.
+              Treasury refuses cross-origin requests, so the build fetches its data server-side and bakes it into
+              this site. The top row is the one that matters; the rest are expected to fail and are kept only as
+              a check that nothing has changed.
             </p>
             {[['cache', 'this site — data baked in at build'],
               ['rates', 'home.treasury.gov — yield curves'],
@@ -1180,13 +1166,6 @@ export default function BondSimulator() {
               <Search size={13} /> Test all sources
             </button>
 
-            <p className="sub" style={{ margin: '14px 0 6px' }}>CORS proxy (optional)</p>
-            <input className="input mono" placeholder="https://your-worker.dev/?u={url}"
-              value={proxy} onChange={(e) => { setProxy(e.target.value); setProxyTemplate(e.target.value); }} />
-            <div className="note info"><span>
-              If the hosts above refuse, route through a proxy you control. The template must contain
-              <code> {'{url}'} </code>, which is replaced with the encoded target. Saved in this browser only.
-            </span></div>
           </div>
 
           <div className="panel">
