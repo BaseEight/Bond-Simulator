@@ -77,6 +77,11 @@ for (const type of TYPES) {
   });
   if (!rows) continue;
   scanned += rows.length;
+  // Which list a row came from is authoritative. TreasuryDirect does not
+  // reliably put "TIPS" in securityType, so inferring it from that field
+  // flagged every TIPS as nominal — and a TIPS priced off the nominal curve
+  // is wrong in the worst direction.
+  const fromTipsList = type === 'TIPS';
   for (const r of rows) {
     const cusip = (r.cusip || '').toUpperCase();
     const maturity = (r.maturityDate || '').slice(0, 10);
@@ -84,7 +89,9 @@ for (const type of TYPES) {
     const prev = securities[cusip] || {};
     securities[cusip] = {
       cusip,
-      isTips: /tips/i.test(r.securityType || prev.securityType || '') || !!pick(r.refCpiOnDatedDate, prev.refCpiOnDatedDate),
+      isTips: fromTipsList || prev.isTips === true
+        || /tips|inflation/i.test(r.securityType || '')
+        || !!pick(r.refCpiOnDatedDate, prev.refCpiOnDatedDate),
       securityType: pick(r.securityType, prev.securityType),
       securityTerm: pick(r.securityTerm, prev.securityTerm),
       interestRate: pick(r.interestRate, prev.interestRate),
@@ -106,7 +113,10 @@ if (list.length) {
   await writeFile(new URL('securities.json', OUT), JSON.stringify(
     { fetchedAt, count: list.length, securities }, null, 0));
   const tipsCount = list.filter((x) => x.isTips).length;
+  const types = [...new Set(list.map((x) => x.securityType || '(blank)'))].sort();
   log(`  -> securities.json  ${list.length} outstanding of ${scanned} scanned (${tipsCount} TIPS)`);
+  log(`     securityType values seen: ${types.join(', ')}`);
+  if (!tipsCount) log('     WARNING: no TIPS flagged — check the TIPS list fetch');
   wrote++;
 }
 
